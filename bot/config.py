@@ -70,7 +70,7 @@ def load_config() -> Config:
         base_url=base_url,
         webhook_secret=secret,
         database_url=database_url,
-        brand=os.getenv("BRAND_NAME", "TopSafe").strip() or "TopSafe",
+        brand=os.getenv("BRAND_NAME", "SafeBase").strip() or "SafeBase",
         banner_version=os.getenv("BANNER_VERSION", "1").strip() or "1",
         api_id=int(api_id_raw) if api_id_raw.isdigit() else None,
         api_hash=api_hash,
