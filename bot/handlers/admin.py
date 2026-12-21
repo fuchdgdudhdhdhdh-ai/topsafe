@@ -88,7 +88,7 @@ def home_kb(ctx: AppContext, user_id: int) -> InlineKeyboardMarkup:
         b.button(text="😀 Премиум-эмодзи", callback_data="adm:emo")
         b.button(text="🔑 API Telegram", callback_data="adm:api")
     b.button(text="📊 Статистика", callback_data="adm:stats")
-    return kb_from(b, 1, 1, 1, 2, 1, 1) if ctx.db.is_owner(user_id) else kb_from(b, 1, 1, 1, 1)
+    return kb_from(b, 1, 1, 1, 1, 2, 1, 1) if ctx.db.is_owner(user_id) else kb_from(b, 1, 1, 1, 1, 1)
 
 
 async def edit(cb: CallbackQuery, text: str, markup: InlineKeyboardMarkup | None = None) -> None:
@@ -178,7 +178,7 @@ async def cb_userstats(cb: CallbackQuery, state: FSMContext) -> None:
     await state.set_state(Flow.stats_target)
     await edit(
         cb,
-        "👤 <b>Статистика пользователя</b>\\n\\nПришлите @username, ссылку t.me/… или числовой Telegram ID.",
+        "👤 <b>Статистика пользователя</b>\n\nПришлите @username, ссылку t.me/… или числовой Telegram ID.",
         kb_cancel(),
     )
     await cb.answer()
@@ -195,8 +195,8 @@ async def st_stats_target(message: Message, state: FSMContext, ctx: AppContext) 
     p = await ctx.db.profile(res.user_id, bump=False)
     label = await ctx.label(res.user_id)
     await message.answer(
-        f"Пользователь: <b>{esc(label)}</b> [<code>{res.user_id}</code>]\\n"
-        f"Сейчас: поисков — <b>{p.lookups}</b>, лайков — <b>{p.up}</b>, дизлайков — <b>{p.down}</b>.\\n\\n"
+        f"Пользователь: <b>{esc(label)}</b> [<code>{res.user_id}</code>]\n"
+        f"Сейчас: поисков — <b>{p.lookups}</b>, лайков — <b>{p.up}</b>, дизлайков — <b>{p.down}</b>.\n\n"
         "Пришлите три целых неотрицательных числа через пробел в порядке: "
         "<b>поиски лайки дизлайки</b>. Например: <code>25 10 2</code>.",
         reply_markup=kb_cancel(),
@@ -207,7 +207,7 @@ async def st_stats_target(message: Message, state: FSMContext, ctx: AppContext) 
 async def st_stats_values(message: Message, state: FSMContext, ctx: AppContext) -> None:
     import re
     raw = message.text.strip()
-    if not re.fullmatch(r"\\d+\\s+\\d+\\s+\\d+", raw):
+    if not re.fullmatch(r"\d+\\s+\d+\\s+\d+", raw):
         await message.answer(
             "Нужно отправить ровно три неотрицательных целых числа через пробел: поиски лайки дизлайки.",
             reply_markup=kb_cancel(),
@@ -223,9 +223,9 @@ async def st_stats_values(message: Message, state: FSMContext, ctx: AppContext) 
     p = await ctx.db.profile(target, bump=False)
     label = await ctx.label(target)
     await message.answer(
-        f"✅ <b>Статистика обновлена</b>\\n"
-        f"Пользователь: {esc(label)} [<code>{target}</code>]\\n"
-        f"Поиски: <b>{p.lookups}</b>\\nЛайки: <b>{p.up}</b>\\nДизлайки: <b>{p.down}</b>",
+        f"✅ <b>Статистика обновлена</b>\n"
+        f"Пользователь: {esc(label)} [<code>{target}</code>]\n"
+        f"Поиски: <b>{p.lookups}</b>\nЛайки: <b>{p.up}</b>\nДизлайки: <b>{p.down}</b>",
         reply_markup=home_kb(ctx, message.from_user.id),
     )
 
