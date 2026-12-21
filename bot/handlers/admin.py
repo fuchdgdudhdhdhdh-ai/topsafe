@@ -10,7 +10,7 @@ from aiogram.exceptions import TelegramAPIError, TelegramBadRequest
 from aiogram.filters import BaseFilter, Command, StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message, TelegramObject
+from aiogram.types import BufferedInputFile, CallbackQuery, InlineKeyboardMarkup, Message, TelegramObject
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from ..cards import NO_PREVIEW, esc
@@ -144,6 +144,93 @@ async def cmd_admin(message: Message, state: FSMContext, ctx: AppContext) -> Non
 async def cmd_cancel(message: Message, state: FSMContext, ctx: AppContext) -> None:
     await state.clear()
     await message.answer(home_text(ctx, message.from_user.id), reply_markup=home_kb(ctx, message.from_user.id))
+
+
+@router.message(Command("emojiids"))
+async def cmd_emojiids(message: Message, command: CommandObject, bot: Bot, ctx: AppContext) -> None:
+    """Экспорт ID кастомных эмодзи из набора или из сообщения, на которое ответили."""
+    if not ctx.db.is_owner(message.from_user.id):
+        return
+
+    import re
+
+    raw = (command.args or "").strip()
+    ids: list[str] = []
+    labels: dict[str, str] = {}
+    source = "сообщения"
+
+    if raw:
+        match = re.search(r"(?:https?://)?t\.me/addemoji/([A-Za-z0-9_]+)", raw)
+        set_name = match.group(1) if match else raw.strip().strip("/")
+        set_name = set_name.split("/")[-1]
+        try:
+            sticker_set = await bot.get_sticker_set(set_name)
+        except TelegramAPIError as e:
+            await message.answer(
+                "Не удалось открыть набор эмодзи. Пришлите ссылку вида "
+                "<code>https://t.me/addemoji/ИМЯ_НАБОРА</code> или проверьте его имя.\n"
+                f"<code>{esc(str(e)[:500])}</code>"
+            )
+            return
+        for sticker in sticker_set.stickers:
+            emoji_id = getattr(sticker, "custom_emoji_id", None)
+            if emoji_id:
+                ids.append(str(emoji_id))
+                labels[str(emoji_id)] = getattr(sticker, "emoji", None) or "—"
+        source = f"набора {set_name}"
+    else:
+        target = message.reply_to_message or message
+        entities = list(target.entities or []) + list(target.caption_entities or [])
+        ids = [
+            str(entity.custom_emoji_id)
+            for entity in entities
+            if entity.type == "custom_emoji" and entity.custom_emoji_id
+        ]
+        source = "пересланного/ответного сообщения" if message.reply_to_message else "текущего сообщения"
+
+    ids = list(dict.fromkeys(ids))
+    if not ids:
+        await message.answer(
+            "Не нашёл кастомных эмодзи.\n"
+            "Варианты:\n"
+            "• ответьте командой <code>/emojiids</code> на сообщение с Premium-эмодзи;\n"
+            "• или укажите набор: <code>/emojiids https://t.me/addemoji/ИМЯ_НАБОРА</code>."
+        )
+        return
+
+    # Проверяем ID через Bot API небольшими пачками; один неверный ID не ломает весь экспорт.
+    valid: list[str] = []
+    for start in range(0, len(ids), 200):
+        batch = ids[start:start + 200]
+        try:
+            stickers = await bot.get_custom_emoji_stickers(batch)
+            valid.extend(str(s.custom_emoji_id) for s in stickers if s.custom_emoji_id)
+            for sticker in stickers:
+                if sticker.custom_emoji_id and sticker.emoji:
+                    labels[str(sticker.custom_emoji_id)] = sticker.emoji
+        except TelegramAPIError as e:
+            log.warning("getCustomEmojiStickers failed during /emojiids: %s", e)
+
+    valid = list(dict.fromkeys(valid))
+    if not valid:
+        await message.answer(
+            "ID извлечены, но Telegram не подтвердил их через getCustomEmojiStickers. "
+            "Проверьте, что набор публичный и ID ещё действительны."
+        )
+        return
+
+    lines = [f"{labels.get(emoji_id, '—')}  {emoji_id}" for emoji_id in valid]
+    payload = "\n".join(lines)
+    file = BufferedInputFile(payload.encode("utf-8"), filename="topsafe_emoji_ids.txt")
+    await message.answer_document(
+        file,
+        caption=(
+            f"✅ Найдено и проверено ID: <b>{len(valid)}</b>\n"
+            f"Источник: {esc(source)}. Отправь мне этот файл."
+        ),
+    )
+    if len(payload) <= 3500:
+        await message.answer(f"<code>{esc(chr(10).join(valid))}</code>")
 
 
 @router.callback_query(F.data == "adm:home")
