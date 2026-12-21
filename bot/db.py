@@ -78,6 +78,13 @@ votes = Table(
     Column("voter_id", BigInteger, primary_key=True, autoincrement=False),
     Column("value", Integer, nullable=False),
 )
+vote_adjustments = Table(
+    "vote_adjustments",
+    metadata,
+    Column("target_id", BigInteger, primary_key=True, autoincrement=False),
+    Column("up", BigInteger, nullable=False, default=0),
+    Column("down", BigInteger, nullable=False, default=0),
+)
 emoji_slots = Table(
     "emoji_slots",
     metadata,
@@ -347,7 +354,29 @@ class Database:
                 )
             ).all()
         d = {int(v): int(c) for v, c in rows}
-        return d.get(1, 0), d.get(-1, 0)
+        async with self.engine.connect() as conn:
+            adjustment = (await conn.execute(
+                select(vote_adjustments.c.up, vote_adjustments.c.down)
+                .where(vote_adjustments.c.target_id == target_id)
+            )).first()
+        up_extra, down_extra = (int(adjustment[0]), int(adjustment[1])) if adjustment else (0, 0)
+        return max(0, d.get(1, 0) + up_extra), max(0, d.get(-1, 0) + down_extra)
+
+    async def set_user_stats(self, user_id: int, lookups_count: int, likes: int, dislikes: int) -> None:
+        if min(lookups_count, likes, dislikes) < 0:
+            raise ValueError("Счётчики не могут быть отрицательными")
+        async with self.engine.begin() as conn:
+            await _put(conn, lookups, {"user_id": user_id}, {"cnt": lookups_count})
+            rows = (await conn.execute(
+                select(votes.c.value, func.count()).where(votes.c.target_id == user_id).group_by(votes.c.value)
+            )).all()
+            actual = {int(value): int(count) for value, count in rows}
+            await _put(
+                conn,
+                vote_adjustments,
+                {"target_id": user_id},
+                {"up": likes - actual.get(1, 0), "down": dislikes - actual.get(-1, 0)},
+            )
 
     async def toggle_vote(self, target_id: int, voter_id: int, value: int) -> bool:
         """True — голос поставлен/изменён, False — снят (повторное нажатие)."""
