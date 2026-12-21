@@ -41,6 +41,8 @@ class Flow(StatesGroup):
     gar_desc = State()
     adm_target = State()
     emo_value = State()
+    api_id = State()
+    api_hash = State()
 
 
 router = Router(name="admin")
@@ -80,8 +82,9 @@ def home_kb(ctx: AppContext, user_id: int) -> InlineKeyboardMarkup:
     if ctx.db.is_owner(user_id):
         b.button(text="👮 Администраторы", callback_data="adm:adm")
         b.button(text="😀 Премиум-эмодзи", callback_data="adm:emo")
+        b.button(text="🔑 API Telegram", callback_data="adm:api")
     b.button(text="📊 Статистика", callback_data="adm:stats")
-    return kb_from(b, 1, 1, 1, 2, 1) if ctx.db.is_owner(user_id) else kb_from(b, 1, 1, 1, 1)
+    return kb_from(b, 1, 1, 1, 2, 1, 1) if ctx.db.is_owner(user_id) else kb_from(b, 1, 1, 1, 1)
 
 
 async def edit(cb: CallbackQuery, text: str, markup: InlineKeyboardMarkup | None = None) -> None:
@@ -455,6 +458,105 @@ async def st_adm_target(message: Message, state: FSMContext, ctx: AppContext) ->
     text, kb = await adm_screen(ctx)
     await message.answer(f"✅ <b>{esc(label)}</b> [<code>{res.user_id}</code>] теперь администратор.")
     await message.answer(text, reply_markup=kb)
+
+
+
+# ───────────────────────── API Telegram (только владелец) ─────────────────────────
+def api_screen(has_id: bool, has_hash: bool) -> tuple[str, InlineKeyboardMarkup]:
+    b = InlineKeyboardBuilder()
+    b.button(text="✏️ Ввести / изменить API ID и Hash", callback_data="adm:api:set")
+    if has_id or has_hash:
+        b.button(text="🗑 Удалить API-настройки", callback_data="adm:api:clear")
+    b.button(text="‹ Назад", callback_data="adm:home")
+    status = "настроены" if has_id and has_hash else "не настроены"
+    return (
+        "🔑 <b>Настройки Telegram API</b>\\n\\n"
+        f"API ID: {'✅ задан' if has_id else '❌ не задан'}\\n"
+        f"API Hash: {'✅ задан' if has_hash else '❌ не задан'}\\n\\n"
+        f"Статус: {status}. Значения не показываются в панели.\\n"
+        "Пришлите API ID, затем API Hash. Сообщения с ключами бот постарается удалить.",
+        kb_from(b, *([1] * (2 if has_id or has_hash else 2))),
+    )
+
+
+@router.callback_query(F.data == "adm:api")
+async def cb_api(cb: CallbackQuery, state: FSMContext, ctx: AppContext) -> None:
+    if not await require_owner(cb, ctx):
+        return
+    await state.clear()
+    api_id, api_hash = await ctx.db.get_api_credentials()
+    text, kb = api_screen(api_id is not None, api_hash is not None)
+    await edit(cb, text, kb)
+    await cb.answer()
+
+
+@router.callback_query(F.data == "adm:api:set")
+async def cb_api_set(cb: CallbackQuery, state: FSMContext, ctx: AppContext) -> None:
+    if not await require_owner(cb, ctx):
+        return
+    await state.clear()
+    await state.set_state(Flow.api_id)
+    await edit(cb, "Пришлите <b>API ID</b> (только цифры).", kb_cancel())
+    await cb.answer()
+
+
+@router.message(StateFilter(Flow.api_id), F.text)
+async def st_api_id(message: Message, state: FSMContext, ctx: AppContext) -> None:
+    if not ctx.db.is_owner(message.from_user.id):
+        await state.clear()
+        return
+    raw = message.text.strip()
+    try:
+        await message.delete()
+    except TelegramAPIError:
+        pass
+    if not raw.isdigit() or len(raw) > 12:
+        await message.answer("API ID должен содержать только цифры. Попробуйте ещё раз.", reply_markup=kb_cancel())
+        return
+    await state.update_data(api_id=int(raw))
+    await state.set_state(Flow.api_hash)
+    await message.answer("Теперь пришлите <b>API Hash</b> (32 символа). Сообщение будет удалено.")
+    
+
+@router.message(StateFilter(Flow.api_hash), F.text)
+async def st_api_hash(message: Message, state: FSMContext, ctx: AppContext) -> None:
+    if not ctx.db.is_owner(message.from_user.id):
+        await state.clear()
+        return
+    raw = message.text.strip()
+    try:
+        await message.delete()
+    except TelegramAPIError:
+        pass
+    import re
+    if not re.fullmatch(r"[0-9a-fA-F]{32}", raw):
+        await message.answer("API Hash должен состоять из 32 шестнадцатеричных символов. Пришлите ещё раз.", reply_markup=kb_cancel())
+        return
+    data = await state.get_data()
+    api_id = int(data["api_id"])
+    await ctx.db.set_api_credentials(api_id, raw)
+    await ctx.resolver.configure(api_id, raw)
+    await state.clear()
+    if ctx.resolver.has_mtproto:
+        result = "✅ Telethon подключён. Поиск по @username любых аккаунтов включён."
+    else:
+        result = "⚠️ Данные сохранены, но Telethon не подключился. Проверьте API ID/Hash и подробности в Render Logs."
+    api_id_saved, api_hash_saved = await ctx.db.get_api_credentials()
+    text, kb = api_screen(api_id_saved is not None, api_hash_saved is not None)
+    await message.answer(result)
+    await message.answer(text, reply_markup=kb)
+
+
+@router.callback_query(F.data == "adm:api:clear")
+async def cb_api_clear(cb: CallbackQuery, state: FSMContext, ctx: AppContext) -> None:
+    if not await require_owner(cb, ctx):
+        return
+    await state.clear()
+    await ctx.db.clear_api_credentials()
+    await ctx.resolver.configure(None, None)
+    text, kb = api_screen(False, False)
+    await edit(cb, text, kb)
+    await cb.answer("API-настройки удалены")
 
 
 # ───────────────────────── премиум-эмодзи (только владелец) ─────────────────────────
