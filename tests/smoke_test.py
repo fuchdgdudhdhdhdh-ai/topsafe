@@ -290,7 +290,7 @@ async def main() -> None:
     assert "tg-emoji" not in text and "🛡" in text, "нет отката на обычные эмодзи"
     session.reject_custom_emoji = False
     await feed(callback_query=cb(OWNER, "adm:emo:c:shield"))
-    assert "shield" not in db.emoji
+    assert db.emoji.get("shield") == "5368358169632353320", "сброс должен возвращать встроенный ID"
     print("ok премиум-эмодзи + fallback")
 
     # 11. группа: ответ словом «чек» и кнопка «Проверить ещё»
