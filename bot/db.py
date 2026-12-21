@@ -84,6 +84,12 @@ emoji_slots = Table(
     Column("slot", String(32), primary_key=True),
     Column("emoji_id", String(40), nullable=False),
 )
+app_settings = Table(
+    "app_settings",
+    metadata,
+    Column("key", String(64), primary_key=True),
+    Column("value", Text, nullable=False),
+)
 
 
 # ───────────────────────── модели ─────────────────────────
@@ -166,6 +172,24 @@ class Database:
 
     async def close(self) -> None:
         await self.engine.dispose()
+
+    async def get_api_credentials(self) -> tuple[int | None, str | None]:
+        async with self.engine.connect() as conn:
+            rows = (await conn.execute(select(app_settings.c.key, app_settings.c.value).where(
+                app_settings.c.key.in_(["api_id", "api_hash"])
+            ))).all()
+        values = {str(k): str(v) for k, v in rows}
+        raw_id = values.get("api_id", "")
+        return (int(raw_id) if raw_id.isdigit() else None, values.get("api_hash") or None)
+
+    async def set_api_credentials(self, api_id: int, api_hash: str) -> None:
+        async with self.engine.begin() as conn:
+            await _put(conn, app_settings, {"key": "api_id"}, {"value": str(api_id)})
+            await _put(conn, app_settings, {"key": "api_hash"}, {"value": api_hash})
+
+    async def clear_api_credentials(self) -> None:
+        async with self.engine.begin() as conn:
+            await conn.execute(delete(app_settings).where(app_settings.c.key.in_(["api_id", "api_hash"])))
 
     # ── пользователи и юзернеймы ──
     async def touch_user(self, user_id: int, username: str | None) -> None:
