@@ -58,7 +58,10 @@ async def startup_core(bot: Bot, ctx: AppContext) -> None:
     await ctx.db.init()
     me = await bot.get_me()
     ctx.bot_username = me.username or ""
-    await ctx.resolver.start()
+    api_id, api_hash = await ctx.db.get_api_credentials()
+    if api_id is None or api_hash is None:
+        api_id, api_hash = ctx.cfg.api_id, ctx.cfg.api_hash
+    await ctx.resolver.configure(api_id, api_hash)
     await bot.set_my_commands(COMMANDS)
     log.info("Бот @%s запущен, владельцы: %s", ctx.bot_username, sorted(ctx.cfg.owner_ids))
 
