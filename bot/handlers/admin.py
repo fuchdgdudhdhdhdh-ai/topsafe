@@ -207,7 +207,7 @@ async def st_stats_target(message: Message, state: FSMContext, ctx: AppContext) 
 async def st_stats_values(message: Message, state: FSMContext, ctx: AppContext) -> None:
     import re
     raw = message.text.strip()
-    if not re.fullmatch(r"\d+\\s+\d+\\s+\d+", raw):
+    if not re.fullmatch(r"\d+\s+\d+\s+\d+", raw):
         await message.answer(
             "Нужно отправить ровно три неотрицательных целых числа через пробел: поиски лайки дизлайки.",
             reply_markup=kb_cancel(),
