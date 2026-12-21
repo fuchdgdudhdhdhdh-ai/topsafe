@@ -44,14 +44,19 @@ class Resolver:
         return self._tl is not None
 
     async def start(self) -> None:
-        if not (self._cfg.api_id and self._cfg.api_hash):
+        await self.configure(self._cfg.api_id, self._cfg.api_hash)
+
+    async def configure(self, api_id: int | None, api_hash: str | None) -> None:
+        await self.stop()
+        self._cache.clear()
+        if not (api_id and api_hash):
             log.warning("API_ID/API_HASH не заданы: @username можно искать только среди тех, кто писал боту")
             return
         try:
             from telethon import TelegramClient
             from telethon.sessions import StringSession
 
-            client = TelegramClient(StringSession(), self._cfg.api_id, self._cfg.api_hash, receive_updates=False)
+            client = TelegramClient(StringSession(), api_id, api_hash, receive_updates=False)
             await client.start(bot_token=self._cfg.bot_token)
             self._tl = client
             log.info("Telethon подключён — поиск по @username доступен для любых аккаунтов")
@@ -65,6 +70,8 @@ class Resolver:
                 await self._tl.disconnect()
             except Exception:  # noqa: BLE001
                 pass
+            finally:
+                self._tl = None
 
     async def resolve(self, ref: Ref) -> Resolved | None:
         if ref.user_id is not None:
