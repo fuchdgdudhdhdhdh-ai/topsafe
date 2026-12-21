@@ -178,15 +178,21 @@ async def cmd_emojiids(message: Message, command: CommandObject, bot: Bot, ctx: 
                 ids.append(str(emoji_id))
                 labels[str(emoji_id)] = getattr(sticker, "emoji", None) or "—"
         source = f"набора {set_name}"
-    else:
-        target = message.reply_to_message or message
+    elif message.reply_to_message:
+        target = message.reply_to_message
         entities = list(target.entities or []) + list(target.caption_entities or [])
         ids = [
             str(entity.custom_emoji_id)
             for entity in entities
             if entity.type == "custom_emoji" and entity.custom_emoji_id
         ]
-        source = "пересланного/ответного сообщения" if message.reply_to_message else "текущего сообщения"
+        source = "сообщения, на которое дан ответ"
+    else:
+        ids = list(ctx.db.emoji.values())
+        for key, emoji_id in ctx.db.emoji.items():
+            slot = SLOT_BY_KEY.get(key)
+            labels[emoji_id] = slot.fallback if slot else "—"
+        source = "слотов Premium-эмодзи, настроенных в TopSafe"
 
     ids = list(dict.fromkeys(ids))
     if not ids:
