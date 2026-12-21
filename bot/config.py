@@ -51,7 +51,18 @@ def load_config() -> Config:
     database_url = os.getenv("DATABASE_URL", "").strip() or f"sqlite+aiosqlite:///{ROOT / 'data' / 'topsafe.db'}"
 
     api_id_raw = os.getenv("API_ID", "").strip()
-    api_hash = os.getenv("API_HASH", "").strip() or None
+    api_hash_raw = os.getenv("API_HASH", "").strip()
+
+    # Безопасная диагностика: секретные значения не попадают в логи.
+    print("========== API DEBUG ==========")
+    print("API_ID exists:", bool(api_id_raw))
+    print("API_ID numeric:", api_id_raw.isdigit())
+    print("API_ID length:", len(api_id_raw))
+    print("API_HASH exists:", bool(api_hash_raw))
+    print("API_HASH length:", len(api_hash_raw))
+    print("===============================")
+
+    api_hash = api_hash_raw or None
 
     return Config(
         bot_token=token,
