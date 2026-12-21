@@ -177,7 +177,7 @@ class Database:
         async with self.engine.begin() as conn:
             await conn.run_sync(metadata.create_all)
             rows = (await conn.execute(select(emoji_slots))).all()
-        self.emoji = {r.slot: r.emoji_id for r in rows}
+        self.emoji = {**DEFAULT_EMOJI_IDS, **{r.slot: r.emoji_id for r in rows}}
 
     async def close(self) -> None:
         await self.engine.dispose()

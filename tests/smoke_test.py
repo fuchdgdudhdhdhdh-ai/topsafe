@@ -233,7 +233,11 @@ async def main() -> None:
     assert again.url == "https://t.me/topsafe_bot" and "Проверить ещё" in again.text
     assert r.input_message_content.link_preview_options.show_above_text is False
     assert_html_ok(r.input_message_content.message_text)
-    assert "tg-emoji" not in r.input_message_content.message_text, "inline must use fallback unless Fragment entitlement is enabled"
+    assert "tg-emoji" in r.input_message_content.message_text, "inline должен отправлять премиум-эмодзи"
+    reset()
+    await feed(chosen_inline_result={"result_id": f"u:{SCAMMER}", "from": user_dict(USER), "query": "x", "inline_message_id": "im1"})
+    edited = calls("EditMessageText")[-1]
+    assert edited.inline_message_id == "im1" and "tg-emoji" in edited.text
     reset()
     await feed(inline_query={"id": "iq2", "from": user_dict(USER), "query": "", "offset": ""})
     assert "Введите @username" in calls("AnswerInlineQuery")[-1].results[0].description
@@ -250,6 +254,12 @@ async def main() -> None:
     assert str(GUAR) in calls("SendMessage")[-1].text and "Комиссия 5%" in calls("SendMessage")[-1].text
     await feed(message=msg(USER, f"/check {GUAR}"))
     assert "Гарантом" in calls("SendMessage")[-1].text
+    # команда посреди ввода не должна сохраняться как описание
+    await feed(callback_query=cb(OWNER, "adm:gar:add"))
+    await feed(message=msg(OWNER, "888000888"))
+    reset()
+    await feed(message=msg(OWNER, "/help"))
+    assert not await db.get_guarantor(888000888) and "Команды" in calls("SendMessage")[-1].text
     print("ok гаранты")
 
     # 9. добавление админа: только владелец; админ получает /admin без кнопки «Администраторы»
@@ -327,6 +337,7 @@ async def main() -> None:
     await db.close()
     db2 = Database(cfg.database_url, cfg.owner_ids)
     await db2.init()
+    assert db2.emoji["shield"] == "5368358169632353320", "встроенные ID должны переживать перезапуск"
     assert await db2.get_guarantor(GUAR) and "sad" in db2.emoji and await db2.is_admin(ADMIN2)
     assert await db2.votes_of(USER) == (13, 4) and await db2.get_lookups(USER) == 37
     await db2.close()

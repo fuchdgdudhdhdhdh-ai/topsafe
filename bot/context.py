@@ -13,6 +13,12 @@ from .emoji import Em
 from .resolver import Resolver
 
 
+def is_emoji_error(error: Exception) -> bool:
+    """Ошибка Telegram из-за кастомного эмодзи: сообщение стоит повторить без него."""
+    text = str(error).lower()
+    return any(mark in text for mark in ("entit", "emoji", "document_invalid"))
+
+
 class AppContext:
     """Общие сервисы, которые aiogram подставляет в хендлеры по имени `ctx`."""
 
@@ -63,7 +69,7 @@ class AppContext:
                 return await send(text, link_preview_options=lp, **kwargs)
             except TelegramBadRequest as e:
                 last_error = e
-                if premium and ("entit" in str(e).lower() or "emoji" in str(e).lower()):
+                if premium and is_emoji_error(e):
                     continue
                 raise
         assert last_error is not None

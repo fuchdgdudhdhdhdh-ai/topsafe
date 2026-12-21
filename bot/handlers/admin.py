@@ -54,6 +54,15 @@ router.message.filter(IsAdmin(), F.chat.type == "private")
 router.callback_query.filter(IsAdmin())
 
 
+@router.message.outer_middleware()
+async def leave_flow_on_command(handler, message: Message, data: dict):
+    """Любая команда прерывает незаконченный ввод, а не сохраняется как описание."""
+    if data.get("raw_state") and (message.text or "").startswith("/"):
+        await data["state"].clear()
+        data["raw_state"] = None  # фильтры состояний читают именно это значение
+    return await handler(message, data)
+
+
 # ───────────────────────── вспомогательное ─────────────────────────
 def kb_from(builder: InlineKeyboardBuilder, *adjust: int) -> InlineKeyboardMarkup:
     builder.adjust(*adjust)
@@ -92,7 +101,7 @@ def home_kb(ctx: AppContext, user_id: int) -> InlineKeyboardMarkup:
 
 
 async def edit(cb: CallbackQuery, text: str, markup: InlineKeyboardMarkup | None = None) -> None:
-    if cb.message is None:
+    if not isinstance(cb.message, Message):  # сообщение слишком старое для редактирования
         return
     try:
         await cb.message.edit_text(text, reply_markup=markup, link_preview_options=NO_PREVIEW)
@@ -458,7 +467,9 @@ async def gar_screen(ctx: AppContext) -> tuple[str, InlineKeyboardMarkup]:
         lines.append("Список пуст.")
     for i, (uid, desc) in enumerate(items, 1):
         who = f"@{esc(names[uid][0])}" if names[uid] else f'<a href="tg://user?id={uid}">ID {uid}</a>'
-        lines.append(f"{i}. {who}" + (f" — {esc(desc)}" if desc else ""))
+        short = desc if not desc or len(desc) <= 60 else desc[:60] + "…"
+        if sum(map(len, lines)) < 3500:
+            lines.append(f"{i}. {who}" + (f" — {esc(short)}" if short else ""))
         b.button(text=f"❌ {'@' + names[uid][0] if names[uid] else uid}", callback_data=f"adm:gar:rm:{uid}")
     b.button(text="➕ Добавить гаранта", callback_data="adm:gar:add")
     b.button(text="‹ Назад", callback_data="adm:home")

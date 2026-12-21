@@ -87,6 +87,8 @@ async def cmd_check(message: Message, command: CommandObject, ctx: AppContext) -
         return
 
     replied = message.reply_to_message
+    if replied and replied.forum_topic_created:  # в темах форума это не настоящий ответ
+        replied = None
     if replied and replied.from_user:
         await check_resolved(message, ctx, Resolved(replied.from_user.id, replied.from_user.username))
         return
@@ -111,15 +113,23 @@ async def cmd_green(message: Message, ctx: AppContext) -> None:
         return
     names = await ctx.db.usernames_map(uid for uid, _ in items)
 
-    def build(premium: bool):
-        lines = [f"{ctx.em(premium)('guarantor')} <b>Гаранты {esc(ctx.cfg.brand)}</b>", ""]
-        for i, (uid, desc) in enumerate(items, 1):
-            who = f"@{esc(names[uid][0])}" if names[uid] else f'<a href="tg://user?id={uid}">ID {uid}</a>'
-            lines.append(f"{i}. {who}" + (f" — {esc(desc)}" if desc else ""))
-        return "\n".join(lines), NO_PREVIEW
+    # Длинный список делим на части: лимит одного сообщения Telegram — 4096 символов.
+    chunks: list[list[str]] = [[]]
+    for i, (uid, desc) in enumerate(items, 1):
+        who = f"@{esc(names[uid][0])}" if names[uid] else f'<a href="tg://user?id={uid}">ID {uid}</a>'
+        line = f"{i}. {who}" + (f" — {esc(desc)}" if desc else "")
+        if chunks[-1] and sum(len(x) + 1 for x in chunks[-1]) + len(line) > 3800:
+            chunks.append([])
+        chunks[-1].append(line)
 
     send = message.answer if _is_private(message) else message.reply
-    await ctx.send_html(send, build)
+    for number, chunk in enumerate(chunks):
+
+        def build(premium: bool, number: int = number, chunk: list[str] = chunk):
+            head = [f"{ctx.em(premium)('guarantor')} <b>Гаранты {esc(ctx.cfg.brand)}</b>", ""] if not number else []
+            return "\n".join(head + chunk), NO_PREVIEW
+
+        await ctx.send_html(send, build)
 
 
 @router.message(Command("appeals"))
@@ -167,7 +177,7 @@ async def private_forward(message: Message, ctx: AppContext) -> None:
     await check_resolved(message, ctx, Resolved(sender.id, sender.username))
 
 
-@router.message(F.chat.type == "private", F.text, ~F.text.startswith("/"))
+@router.message(F.chat.type == "private", F.text, ~F.text.startswith("/"), ~F.via_bot)
 async def private_text(message: Message, ctx: AppContext) -> None:
     ref = parse_ref(message.text, allow_bare=False)
     if ref is None:
@@ -186,7 +196,7 @@ async def on_vote(cb: CallbackQuery, ctx: AppContext) -> None:
         return
     placed = await ctx.db.toggle_vote(target, cb.from_user.id, 1 if direction == "u" else -1)
     up, down = await ctx.db.votes_of(target)
-    if cb.message is not None:
+    if isinstance(cb.message, Message):
         again = cb.message.chat.type != "private"
         try:
             await cb.message.edit_reply_markup(

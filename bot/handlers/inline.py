@@ -4,8 +4,8 @@ import asyncio
 import hashlib
 import logging
 
-from aiogram import F, Router
-from aiogram.exceptions import TelegramBadRequest
+from aiogram import Bot, F, Router
+from aiogram.exceptions import TelegramAPIError, TelegramBadRequest
 from aiogram.types import (
     ChosenInlineResult,
     InlineQuery,
@@ -21,7 +21,7 @@ from ..cards import (
     not_found_text,
     status_of,
 )
-from ..context import AppContext
+from ..context import AppContext, is_emoji_error
 from ..parsing import parse_ref
 from ..resolver import Resolved
 
@@ -108,21 +108,42 @@ async def on_inline_query(q: InlineQuery, ctx: AppContext) -> None:
             ),
         )
 
-    # Telegram allows custom emoji in inline message content only for bots with an additional username purchased on Fragment.\n    # Owner Premium alone covers messages sent directly by the bot, not inline results.\n    inline_custom_emoji = ctx.cfg.fragment_custom_emoji and ctx.has_premium_ids\n    variants = (True, False) if inline_custom_emoji else (False,)\n    for premium in variants:
+    # Сначала всегда пробуем премиум-эмодзи. Если у бота нет права на них в inline,
+    # Telegram сам оставит обычные эмодзи или вернёт ошибку — тогда повторяем без них.
+    variants = (True, False) if ctx.has_premium_ids else (False,)
+    for premium in variants:
         try:
             await _answer(q, [build(premium)])
             return
         except TelegramBadRequest as e:
-            if premium and ("entit" in str(e).lower() or "emoji" in str(e).lower()):
+            if premium and is_emoji_error(e):
                 continue
             log.warning("inline answer failed: %s", e)
             return
 
 
 @router.chosen_inline_result(F.result_id.startswith("u:"))
-async def on_chosen(result: ChosenInlineResult, ctx: AppContext) -> None:
+async def on_chosen(result: ChosenInlineResult, ctx: AppContext, bot: Bot) -> None:
     """Нужен включённый «Inline feedback» в BotFather: считаем реально отправленные проверки."""
     try:
-        await ctx.db.bump_lookup(int(result.result_id.split(":", 1)[1]))
+        user_id = int(result.result_id.split(":", 1)[1])
     except (ValueError, IndexError):
-        pass
+        return
+    await ctx.db.bump_lookup(user_id)
+
+    # Пробуем вернуть премиум-эмодзи редактированием уже отправленного сообщения:
+    # при отправке inline-результата Telegram может их вырезать. Успех не гарантирован.
+    if not (result.inline_message_id and ctx.has_premium_ids):
+        return
+    p = await ctx.db.profile(user_id, bump=False)
+    text, lp = ctx.render(p, premium=True)
+    try:
+        await bot.edit_message_text(
+            text=text,
+            inline_message_id=result.inline_message_id,
+            parse_mode="HTML",
+            link_preview_options=lp,
+            reply_markup=kb_card(ctx.bot_link, user_id, p.up, p.down, voting=False, again=True),
+        )
+    except TelegramAPIError as e:
+        log.info("inline emoji edit skipped: %s", e)
