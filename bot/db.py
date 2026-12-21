@@ -25,6 +25,8 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
 
+from .emoji import DEFAULT_EMOJI_IDS
+
 metadata = MetaData()
 
 seen_users = Table(
@@ -168,7 +170,7 @@ class Database:
     def __init__(self, url: str, owner_ids: Iterable[int]) -> None:
         self.engine = make_engine(url)
         self.owner_ids = frozenset(owner_ids)
-        self.emoji: dict[str, str] = {}
+        self.emoji: dict[str, str] = dict(DEFAULT_EMOJI_IDS)
         self._touched: dict[int, str | None] = {}
 
     async def init(self) -> None:
@@ -403,7 +405,10 @@ class Database:
     async def clear_emoji(self, slot: str) -> None:
         async with self.engine.begin() as conn:
             await conn.execute(delete(emoji_slots).where(emoji_slots.c.slot == slot))
-        self.emoji.pop(slot, None)
+        if slot in DEFAULT_EMOJI_IDS:
+            self.emoji[slot] = DEFAULT_EMOJI_IDS[slot]
+        else:
+            self.emoji.pop(slot, None)
 
     # ── сводки ──
     async def profile(self, user_id: int, *, bump: bool) -> Profile:
