@@ -84,8 +84,8 @@ def render_card(p: Profile, em: Em, brand: str, banner: str | None, count: int |
             if p.is_admin:
                 lines.append("")
             lines.append(
-                f"{em('guarantor')} Данный пользователь является <b>Гарантом</b> базы {esc(brand)}. "
-                f"Сделки через проверенного гаранта безопаснее, но всё равно проверяйте условия."
+                f"{em('guarantor')} Данный пользователь является <b>Гарантом</b> базы {esc(brand)} — "
+                f"ему можно доверить проведение сделки."
             )
             if p.guarantor.description:
                 lines.append(f"{em('info')} <b>О гаранте:</b> {esc(p.guarantor.description)}")
