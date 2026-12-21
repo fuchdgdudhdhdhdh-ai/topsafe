@@ -108,8 +108,7 @@ async def on_inline_query(q: InlineQuery, ctx: AppContext) -> None:
             ),
         )
 
-    variants = (True, False) if ctx.has_premium_ids else (False,)
-    for premium in variants:
+    # Telegram allows custom emoji in inline message content only for bots with an additional username purchased on Fragment.\n    # Owner Premium alone covers messages sent directly by the bot, not inline results.\n    inline_custom_emoji = ctx.cfg.fragment_custom_emoji and ctx.has_premium_ids\n    variants = (True, False) if inline_custom_emoji else (False,)\n    for premium in variants:
         try:
             await _answer(q, [build(premium)])
             return
