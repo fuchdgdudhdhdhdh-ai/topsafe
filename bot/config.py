@@ -31,6 +31,7 @@ class Config:
     api_id: int | None
     api_hash: str | None
     port: int
+    fragment_custom_emoji: bool = False
 
 
 def load_config() -> Config:
@@ -75,4 +76,5 @@ def load_config() -> Config:
         api_id=int(api_id_raw) if api_id_raw.isdigit() else None,
         api_hash=api_hash,
         port=int(os.getenv("PORT", "10000")),
+        fragment_custom_emoji=os.getenv("FRAGMENT_CUSTOM_EMOJI", "").strip().lower() in {"1", "true", "yes", "on"},
     )
