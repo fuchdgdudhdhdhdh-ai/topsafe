@@ -233,6 +233,7 @@ async def main() -> None:
     assert again.url == "https://t.me/topsafe_bot" and "Проверить ещё" in again.text
     assert r.input_message_content.link_preview_options.show_above_text is False
     assert_html_ok(r.input_message_content.message_text)
+    assert "tg-emoji" not in r.input_message_content.message_text, "inline must use fallback unless Fragment entitlement is enabled"
     reset()
     await feed(inline_query={"id": "iq2", "from": user_dict(USER), "query": "", "offset": ""})
     assert "Введите @username" in calls("AnswerInlineQuery")[-1].results[0].description
