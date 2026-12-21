@@ -41,6 +41,8 @@ class Flow(StatesGroup):
     gar_target = State()
     gar_desc = State()
     adm_target = State()
+    stats_target = State()
+    stats_values = State()
     emo_value = State()
     api_id = State()
     api_hash = State()
@@ -80,6 +82,7 @@ def home_kb(ctx: AppContext, user_id: int) -> InlineKeyboardMarkup:
     b.button(text="🚫 Занести в скам-базу", callback_data="adm:scam:add")
     b.button(text="🗑 Убрать из скам-базы", callback_data="adm:scam:del")
     b.button(text="✅ Гаранты", callback_data="adm:gar")
+    b.button(text="👤 Статистика пользователя", callback_data="adm:userstats")
     if ctx.db.is_owner(user_id):
         b.button(text="👮 Администраторы", callback_data="adm:adm")
         b.button(text="😀 Премиум-эмодзи", callback_data="adm:emo")
@@ -166,6 +169,65 @@ async def cb_stats(cb: CallbackQuery, state: FSMContext, ctx: AppContext) -> Non
         kb_back(),
     )
     await cb.answer()
+
+
+# ───────────────────────── редактирование статистики пользователя ─────────────────────────
+@router.callback_query(F.data == "adm:userstats")
+async def cb_userstats(cb: CallbackQuery, state: FSMContext) -> None:
+    await state.clear()
+    await state.set_state(Flow.stats_target)
+    await edit(
+        cb,
+        "👤 <b>Статистика пользователя</b>\\n\\nПришлите @username, ссылку t.me/… или числовой Telegram ID.",
+        kb_cancel(),
+    )
+    await cb.answer()
+
+
+@router.message(StateFilter(Flow.stats_target), F.text)
+async def st_stats_target(message: Message, state: FSMContext, ctx: AppContext) -> None:
+    res = await read_target(message, ctx)
+    if res is None:
+        await message.answer(target_error(ctx), reply_markup=kb_cancel())
+        return
+    await state.update_data(target=res.user_id)
+    await state.set_state(Flow.stats_values)
+    p = await ctx.db.profile(res.user_id, bump=False)
+    label = await ctx.label(res.user_id)
+    await message.answer(
+        f"Пользователь: <b>{esc(label)}</b> [<code>{res.user_id}</code>]\\n"
+        f"Сейчас: поисков — <b>{p.lookups}</b>, лайков — <b>{p.up}</b>, дизлайков — <b>{p.down}</b>.\\n\\n"
+        "Пришлите три целых неотрицательных числа через пробел в порядке: "
+        "<b>поиски лайки дизлайки</b>. Например: <code>25 10 2</code>.",
+        reply_markup=kb_cancel(),
+    )
+
+
+@router.message(StateFilter(Flow.stats_values), F.text)
+async def st_stats_values(message: Message, state: FSMContext, ctx: AppContext) -> None:
+    import re
+    raw = message.text.strip()
+    if not re.fullmatch(r"\\d+\\s+\\d+\\s+\\d+", raw):
+        await message.answer(
+            "Нужно отправить ровно три неотрицательных целых числа через пробел: поиски лайки дизлайки.",
+            reply_markup=kb_cancel(),
+        )
+        return
+    searches, likes, dislikes = map(int, raw.split())
+    if max(searches, likes, dislikes) > 2_000_000_000:
+        await message.answer("Слишком большое значение. Максимум — 2 000 000 000.", reply_markup=kb_cancel())
+        return
+    target = int((await state.get_data())["target"])
+    await ctx.db.set_user_stats(target, searches, likes, dislikes)
+    await state.clear()
+    p = await ctx.db.profile(target, bump=False)
+    label = await ctx.label(target)
+    await message.answer(
+        f"✅ <b>Статистика обновлена</b>\\n"
+        f"Пользователь: {esc(label)} [<code>{target}</code>]\\n"
+        f"Поиски: <b>{p.lookups}</b>\\nЛайки: <b>{p.up}</b>\\nДизлайки: <b>{p.down}</b>",
+        reply_markup=home_kb(ctx, message.from_user.id),
+    )
 
 
 # ───────────────────────── скам-база: добавить ─────────────────────────
