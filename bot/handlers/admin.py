@@ -470,12 +470,12 @@ def api_screen(has_id: bool, has_hash: bool) -> tuple[str, InlineKeyboardMarkup]
     b.button(text="‹ Назад", callback_data="adm:home")
     status = "настроены" if has_id and has_hash else "не настроены"
     return (
-        "🔑 <b>Настройки Telegram API</b>\\n\\n"
-        f"API ID: {'✅ задан' if has_id else '❌ не задан'}\\n"
-        f"API Hash: {'✅ задан' if has_hash else '❌ не задан'}\\n\\n"
-        f"Статус: {status}. Значения не показываются в панели.\\n"
+        "🔑 <b>Настройки Telegram API</b>\n\n"
+        f"API ID: {'✅ задан' if has_id else '❌ не задан'}\n"
+        f"API Hash: {'✅ задан' if has_hash else '❌ не задан'}\n\n"
+        f"Статус: {status}. Значения не показываются в панели.\n"
         "Пришлите API ID, затем API Hash. Сообщения с ключами бот постарается удалить.",
-        kb_from(b, *([1] * (2 if has_id or has_hash else 2))),
+        kb_from(b, *([1] * (3 if has_id or has_hash else 2))),
     )
 
 
