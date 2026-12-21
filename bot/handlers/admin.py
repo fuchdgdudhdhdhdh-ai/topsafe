@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import dataclasses
 import logging
+import unicodedata
 
 from aiogram import Bot, F, Router
 from aiogram.exceptions import TelegramAPIError, TelegramBadRequest
@@ -505,7 +506,7 @@ async def st_api_id(message: Message, state: FSMContext, ctx: AppContext) -> Non
     if not ctx.db.is_owner(message.from_user.id):
         await state.clear()
         return
-    raw = message.text.strip()
+    raw = "".join(ch for ch in message.text.strip() if not unicodedata.category(ch).startswith("C"))
     try:
         await message.delete()
     except TelegramAPIError:
@@ -523,7 +524,7 @@ async def st_api_hash(message: Message, state: FSMContext, ctx: AppContext) -> N
     if not ctx.db.is_owner(message.from_user.id):
         await state.clear()
         return
-    raw = message.text.strip()
+    raw = "".join(ch for ch in message.text.strip() if not unicodedata.category(ch).startswith("C"))
     try:
         await message.delete()
     except TelegramAPIError:
