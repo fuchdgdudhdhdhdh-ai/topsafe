@@ -314,11 +314,20 @@ async def main() -> None:
     assert await db.get_scammer(SCAMMER) is None
     print("ok удаление из скам-базы")
 
-    # 13. данные переживают переподключение к БД
+    # 13. ручная настройка статистики сохраняет значения и учитывает реальные голоса
+    await db.set_user_stats(USER, 37, 12, 4)
+    assert await db.get_lookups(USER) == 37
+    assert await db.votes_of(USER) == (12, 4)
+    await db.toggle_vote(USER, ADMIN2, 1)
+    assert await db.votes_of(USER) == (13, 4)
+    print("ok ручное редактирование статистики")
+
+    # 14. данные переживают переподключение к БД
     await db.close()
     db2 = Database(cfg.database_url, cfg.owner_ids)
     await db2.init()
     assert await db2.get_guarantor(GUAR) and "sad" in db2.emoji and await db2.is_admin(ADMIN2)
+    assert await db2.votes_of(USER) == (13, 4) and await db2.get_lookups(USER) == 37
     await db2.close()
     print("ok персистентность")
     print("\nВСЕ ТЕСТЫ ПРОЙДЕНЫ")
